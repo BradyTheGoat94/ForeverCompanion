@@ -1017,7 +1017,7 @@ ForeverCompanionWalkthroughRecords={
 {8279,"The Twilight Lexicon",60,54,0,{"Hermit Ortell",1451,67.2,69.8},{"Hermit Ortell",1451,67.2,69.8},{},{},{8285}},
 {8281,"Stepping Up Security",57,54,0,{"Windcaller Proudhorn",1451,51.1,38.3},{"Windcaller Proudhorn",1451,51.1,38.3},{{1,"Dredge Crusher",1451,20.1,47.3}},{},{8280}},
 {8282,"Noggle's Lost Satchel",58,54,0,{"Noggle Ficklespragg",1451,51.6,38.5},{"Noggle Ficklespragg",1451,51.6,38.5},{},{},{8278}},
-{8283,"Wanted - Deathclasp, Terror of the Sands",59,54,0,{"Wanted Poster: Deathclasp",1451,51.4,38.3},{"Vish Kozus",1451,50.8,33.6},{},{},{}},
+{8283,"Wanted - Deathclasp, Terror of the Sands",59,54,0,{"Wanted Poster: Deathclasp",1451,51.4,38.3},{"Vish Kozus",1451,50.8,33.6},{},{},{},risk="group"},
 {8284,"The Twilight Mystery",58,54,0,{"Geologist Larksbane",1451,49.7,37.5},{"Geologist Larksbane",1451,49.7,37.5},{},{},{}},
 {8285,"The Deserter",59,54,0,{"Geologist Larksbane",1451,49.7,37.5},{"Hermit Ortell",1451,67.2,69.8},{},{},{8284}},
 {8286,"What Tomorrow Brings",60,60,0,{"Baristolth of the Shifting Sands",1451,49.5,36.5},{"Baristolth of the Shifting Sands",1451,49.5,36.5},{},{},{}},

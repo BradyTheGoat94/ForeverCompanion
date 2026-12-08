@@ -131,7 +131,8 @@ local function questRows()
               local zone=type(info.zoneName)=="string" and info.zoneName or nil
               result[#result+1]={id=id,title=clean(info.title,100),level=quantity(info.level),
                 zone=zone and clean(zone,70) or "Unspecified zone",zoneKnown=zone~=nil,
-                complete=completed,objectives=objectives,objectiveStates=objectiveStates}
+                complete=completed,objectives=objectives,objectiveStates=objectiveStates,
+                groupSize=quantity(info.suggestedGroup),isDungeon=info.isDungeon==true}
             end
           end
         end
@@ -176,7 +177,7 @@ local function questRows()
           local directZone=type(info.zoneName)=="string" and info.zoneName~="" and info.zoneName
             or (type(info.zone)=="string" and info.zone~="" and info.zone)
           local zoneKnown=not not (directZone or headerKnown)
-          rows[#rows+1]={id=id,title=clean(info.title,100),level=quantity(info.level),zone=zoneKnown and clean(directZone or header,70) or "Unspecified zone",zoneKnown=zoneKnown,complete=completed,objectives=objectives,objectiveStates=objectiveStates}
+          rows[#rows+1]={id=id,title=clean(info.title,100),level=quantity(info.level),zone=zoneKnown and clean(directZone or header,70) or "Unspecified zone",zoneKnown=zoneKnown,complete=completed,objectives=objectives,objectiveStates=objectiveStates,groupSize=quantity(info.suggestedGroup),isDungeon=info.isDungeon==true}
         end
       end
     end
@@ -216,7 +217,7 @@ local function questRows()
           id=type(questID)=="number" and questID or nil,level=quantity(questLevel),
           title=clean(title,100),zone=headerKnown and header or "Unspecified zone",zoneKnown=headerKnown,
           complete=isComplete==true or isComplete==1,
-          objectives=objectives,objectiveStates=objectiveStates
+          objectives=objectives,objectiveStates=objectiveStates,groupSize=quantity(suggestedGroup)
         }
       end
     end

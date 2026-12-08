@@ -194,7 +194,10 @@ function W.MapPickups(map,quests,ignoreVisibility)
    local title=read(api.GetTitleForQuestID,entry.questID)
    if not target or type(title)~="string" or title=="" then return end
    target.kind="pickup"
-   return {quest={id=entry.questID,title=title,complete=false},target=target,pickup=true}
+   local level=finite(entry.questLevel) and entry.questLevel>0 and entry.questLevel or nil
+   local groupSize=finite(entry.suggestedGroup) and entry.suggestedGroup or nil
+   return {quest={id=entry.questID,title=title,level=level,groupSize=groupSize,isDungeon=entry.isDungeon==true,complete=false},
+    target=target,pickup=true}
   end)
   if candidate then
    local key=candidate.quest.id..":"..candidate.target.x..":"..candidate.target.y
@@ -321,6 +324,9 @@ function W.Reconcile(quests,supported)
   elseif not reason and navigation.reference then
    local found=false
    for _,target in ipairs(W.Targets(quest)) do if W.SameTarget(navigation,target) then found=true;break end end
+   if not found and navigation.source=='Walkthrough reference' and ForeverCompanionWalkthrough then
+    found=ForeverCompanionWalkthrough.IsReferenceTurnIn(quest,navigation)
+   end
    if not found then reason='Location reference changed or was excluded. Review the quest guide before traveling.' end
   end
  end
@@ -330,7 +336,7 @@ function W.Reconcile(quests,supported)
  end
 end
 
-function W.Navigate(target,showMap,label,questID)
+function W.Navigate(target,showMap,label,questID,owner)
  if type(target)~='table' or not point(target.map,target.x,target.y) then return "No valid map location for this destination." end
  if questID and ForeverCompanionQuestLocations and ForeverCompanionQuestLocations.AllowsLocation and not ForeverCompanionQuestLocations.AllowsLocation({id=questID},target) then return 'This destination conflicts with the published current event area. Open quest details.' end
  if target.questItemID then
@@ -361,7 +367,7 @@ function W.Navigate(target,showMap,label,questID)
   if not opened then openMap(target.map) end
  end
  if hud or pinned then
-  navigation={map=target.map,x=target.x,y=target.y,questID=questID,objectiveIndex=target.objectiveIndex,kind=target.kind,entityID=target.entityID,source=target.source,reference=target.reference==true or target.kind~=nil,label=label,questItemID=target.questItemID,sourceField=target.sourceField,sourceEntityID=target.sourceEntityID,questTitle=target.questTitle}
+  navigation={map=target.map,x=target.x,y=target.y,questID=questID,objectiveIndex=target.objectiveIndex,kind=target.kind,entityID=target.entityID,source=target.source,reference=target.reference==true or target.kind~=nil,label=label,questItemID=target.questItemID,sourceField=target.sourceField,sourceEntityID=target.sourceEntityID,questTitle=target.questTitle,owner=owner}
   local planner=ForeverCompanionQuestPlanner
   for _,q in ipairs(planner and read(planner.GetLive) or {}) do if q.id==questID then navigation.completeAtStart=q.complete==true;break end end
   lastNotice=nil

@@ -17,7 +17,21 @@ and known turn-ins on the current map. It uses explicitly matched locations,
 rechecks a stop before navigation and reports gaps in coverage. Pinned quests and
 turn-ins get priority; distance order is approximate and does not account for
 terrain. Missing player position preserves quest-log order within priority groups.
-This is not a playthrough-verified starter-zone walkthrough.
+### Leveling from 1 to 60
+
+Open `/fcguide`. The guide starts with a chapter for your race, faction and level. Keep the Compact guide open to follow the arrow as you accept quests, finish objectives and turn them in. If local work runs out, the automatic chapter looks for active quests and other eligible hubs. You can pick a chapter yourself to stay in that zone.
+
+- **Easy Solo** favors quests at or below your level and filters known group work from the route.
+- **Assisted** includes known group work and labels it on the current step.
+- **Maximum Speed** favors nearby turn-ins and clusters, and gives lower priority to marked slow quests. If a nearby set of turn-ins covers the rest of your level, the guide highlights it using the XP reported by the client.
+
+**Skip quest** defers a quest for this character. Its follow-ups still require actual completion. **Restore skipped** lets you revisit deferred quests. The guide saves your mode and Follow preference and reads your quest log again when reopened. Existing manual directions take priority on open.
+
+Quest coverage combines built-in reference routes, the live quest log and quest map, and optional compatible QuestieDB data. QuestieDB can supply additional destinations. A marker can represent a search area. The arrow shows a straight-line bearing where the client provides compatible world positions. Follow flight paths, roads and signs for cross-continent travel, caves and instanced paths.
+
+The 1–60 chapter sequence follows the race starts through each faction's early hubs, the Riverglades at 36, Tanaris and the Feralas/Hinterlands circuits in the 40s, Un'Goro and the Plaguelands in the 50s, and Mount Hyjal, Winterspring and Silithus for the final levels. The route and time estimates depend on quest history, player level, available map data and combat pace. The complete quest sequence and fastest-time claim still need live runs on both factions.
+
+Forever reference checks include [Blizzard's world overview](https://worldofwarcraft.blizzard.com/en-us/news/24303862/world-of-warcraft-forever-whats-next), [the level-band quest index](https://www.hardcorehelper.com/forever/guides/wow-forever-leveling-guide), [the client-derived Mount Hyjal map](https://foreverdb.net/maps/2482-mount-hyjal?layers=fm), and the Forever records for [Bark Bite](https://kovarel.com/wow-forever/quests/91770-bark-bite), [Fox Hole](https://kovarel.com/wow-forever/quests/92014-fox-hole), [Securing the Supply Lines](https://kovarel.com/wow-forever/quests/8280-securing-the-supply-lines), [Daily Delivery](https://kovarel.com/wow-forever/quests/469-daily-delivery), [Avenge My Village](https://kovarel.com/wow-forever/quests/6548-avenge-my-village) and [Curse These Fat Fingers](https://kovarel.com/wow-forever/quests/7723-curse-these-fat-fingers).
 
 Settings → **Performance sample** (or `/fc performance window`) shows real refresh
 call counts and available timings for the meter, map and itinerary. Use **Start new

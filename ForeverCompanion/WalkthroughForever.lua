@@ -1,5 +1,33 @@
 -- Additional Forever quest facts from QuestieDB generated Forever corrections.
 local data=ForeverCompanionWalkthroughRecords
+-- Mount Hyjal map 2482, ForeverDB client build 1.60.1.71309.
+-- Quest IDs, minimum levels, contacts and chain requirements from Kovarel's Forever quest records.
+data[#data+1]={91754,"Rub Some Dirt In It",56,54,0,{"Hyacinth",2482,54,84.4},{"Hyacinth",2482,54,84.4},
+ {},{},{}, "Gather six Untainted Soil samples southeast of Hyacinth.",reviewed=true}
+data[#data+1]={91755,"Leaves to Ligatures",56,54,0,{"Hyacinth",2482,54,84.4},{"Hyacinth",2482,54,84.4},
+ {},{},{}, "Collect twelve Verdant Leaves from Tainted Shrubbery in the foothills.",reviewed=true}
+data[#data+1]={91770,"Bark Bite",56,54,0,{"Hyacinth",2482,54,84.4},{"Fraxinus",2482,53.3,84.3},
+ {{1,"Fraxinus",2482,53.3,84.3}},{91754,91755},{}, "Use Hyacinth's poultice on Fraxinus.",reviewed=true}
+data[#data+1]={92015,"Area Denial Skunks",56,54,0,{"Johun \"Punchy\" Dillas",2482,43.9,37.8},{"Johun \"Punchy\" Dillas",2482,43.9,37.8},
+ {},{},{}, "Repel six skunks around Johun's crates without attacking them.",reviewed=true,side="Alliance"}
+data[#data+1]={92014,"Fox Hole",57,54,0,{"Johun \"Punchy\" Dillas",2482,43.9,37.8},{"Johun \"Punchy\" Dillas",2482,43.9,37.8},
+ {},{92015},{}, "Collect nine tails from Rustleaf Foxes around the nearby boulders.",reviewed=true,side="Alliance",risk="slow"}
+-- https://kovarel.com/wow-forever/quests/8280-securing-the-supply-lines
+data[#data+1]={8280,"Securing the Supply Lines",55,54,0,{"Windcaller Proudhorn",1451,51.1,38.3},{"Windcaller Proudhorn",1451,51.1,38.3},
+ {{1,"Dredge Striker",1451,51.4,32}},{},{}, "Kill fifteen Dredge Strikers on the surface north of Cenarion Hold.",reviewed=true}
+-- Faction handoffs and short hub circuits from the Forever quest pages for these IDs.
+data[#data+1]={469,"Daily Delivery",21,18,0,{"Einar Stonegrip",1437,49.9,39.4},{"James Halloran",1437,8.6,55.7},
+ {},{},{}, "Take the bundle of skins to Menethil Harbor as you travel west.",reviewed=true,side="Alliance"}
+data[#data+1]={484,"Young Crocolisk Skins",22,18,0,{"James Halloran",1437,8.6,55.7},{"James Halloran",1437,8.6,55.7},
+ {},{469},{}, "Collect six skins from young crocolisks in the waters outside Menethil.",reviewed=true,side="Alliance"}
+data[#data+1]={6548,"Avenge My Village",18,12,0,{"Makaba Flathoof",1413,35.2,27.8},{"Makaba Flathoof",1413,35.2,27.8},
+ {},{},{}, "Head west into Stonetalon for eight Grimtotem Ruffians and six Grimtotem Mercenaries.",reviewed=true,side="Horde",chapter=1442}
+data[#data+1]={6629,"Kill Grundig Darkcloud",18,12,0,{"Makaba Flathoof",1413,35.2,27.8},{"Makaba Flathoof",1413,35.2,27.8},
+ {},{6548},{}, "Follow the trail west to Grimtotem Post for Grundig and six Grimtotem Brutes.",reviewed=true,side="Horde",chapter=1442}
+data[#data+1]={7723,"Curse These Fat Fingers",49,45,0,{"Hansel Heavyhands",1427,38.6,27.8},{"Hansel Heavyhands",1427,38.6,27.8},
+ {{1,"Heavy War Golem",1427,35.2,40.9}},{},{}, "Take out twenty Heavy War Golems around the Cauldron.",reviewed=true}
+data[#data+1]={7727,"Incendosaurs? Whateverosaur is More Like It",49,45,0,{"Hansel Heavyhands",1427,38.6,27.8},{"Hansel Heavyhands",1427,38.6,27.8},
+ {},{},{}, "Find the Slag Pit entrance. The twenty Incendosaurs are inside near the lava pools.",reviewed=true,risk="slow"}
 data[#data+1]={94999,"Eyes for the Watchman",36,36,4294967373,{"Eleanor Holmsby",2548,43.4,82.4},{"Watcher Fredericks",2548,36.4,75.8},{},{},{},"Take the care package from Meadowsbrook to Southern Watch as part of your westbound loop."}
 data[#data+1]={92460,"Coming of Age",1,1,4294967296,{"Ailee Farheart",2521,42.8,23.4},{"Rorian the Dayseeker",2521,42,23.4},{},{},{}}
 data[#data+1]={92461,"Harmony in Balance",1,1,4294967296,{"Rorian the Dayseeker",2521,42,23.4},{"Rorian the Dayseeker",2521,42,23.4},{{1,"Juvenile Vuldren",2521,42,28.2}},{},{}}

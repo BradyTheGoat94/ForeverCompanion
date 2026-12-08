@@ -3093,3 +3093,4 @@ do
  E.Focus('Blackrock Depths','Emperor Dagran Thaurissan')
  SlashCmdList.FOREVERCOMPANION('open dungeon journal');ForeverCompanionRefresh()
  exportNative('ui_dungeon_journal_374_native.json')
+end

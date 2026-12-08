@@ -1,5 +1,8 @@
 SlashCmdList={}
-CreateFrame=function() return {RegisterEvent=function() end,SetScript=function() end} end
+local routeEvent
+CreateFrame=function() return {RegisterEvent=function() end,SetScript=function(_,name,handler)
+ if name=='OnEvent' then routeEvent=handler end
+end} end
 dofile('ForeverCompanion/WalkthroughData.lua')
 dofile('ForeverCompanion/WalkthroughForever.lua')
 dofile('ForeverCompanion/Walkthrough.lua')
@@ -58,13 +61,14 @@ ForeverCompanionQuestWaypoints={
  MapPickups=function() return {} end,
  Active=function() return active end,
  Clear=function() active=nil end,
- Navigate=function(t,_,title)
+ Navigate=function(t,_,title,questID,owner)
   assert(t.map==2548)
   if navFails then return 'Unavailable' end
-  active={label=title,map=t.map,x=t.x,y=t.y};return 'ok'
+  active={label=title,map=t.map,x=t.x,y=t.y,questID=questID,owner=owner};return 'ok'
  end,
 }
 ForeverCompanionAvailableQuests={Status=function() return {} end}
+ForeverCompanionDB={walkthrough={follow=false}}
 SlashCmdList.FCWALKTHROUGH()
 local function click(name) for _,b in ipairs(buttons) do if b.text==name then b.OnClick(b);return end end;error(name) end
 assert(G.steps[1].id==94613);click('Directions');click('Skip quest');assert(G.steps[1].id~=94613)
@@ -108,14 +112,14 @@ context.location=function() return {map=2548,x=.9,y=.9,kind='pickup'} end
 assert(G.Build(chapter,context)[1].target.label=='Benjy Wheeler','Completed quest uses the turn-in contact')
 
 context.active={{id=94614,title='Freshwater Fiends',complete=true},{id=94613,title='My Kingdom for a Horse',complete=true}}
-context.location=function(q) return {map=2548,x=q.id==94614 and .574 or .575,y=.5} end
+context.location=function(q) return {map=2548,x=q.id==94614 and .574 or .575,y=.5,kind='turn-in'} end
 context.pickups={pickup(.50)};context.focus=nil
 context.remainingXP=500;context.rewardXP=function() return 300 end
 local ding=G.Build(chapter,context)[1]
 assert(ding.action=='Turn in' and ding.ding and ding.hubXP==600)
 context.remainingXP=601;assert(G.Build(chapter,context)[1].id==998)
 context.remainingXP=10;context.rewardXP=function() end;assert(G.Build(chapter,context)[1].id==998)
-context.rewardXP=function() return 300 end;context.location=function() return {map=2548,x=.95,y=.95} end
+context.rewardXP=function() return 300 end;context.location=function() return {map=2548,x=.95,y=.95,kind='turn-in'} end
 assert(G.Build(chapter,context)[1].id==998,'No cross-zone detour for a level')
 
 context.logFull=true
@@ -147,3 +151,81 @@ zoneContext.active={{id=93787}}
 assert(#G.ZoneStarts(2548,zoneContext)==0)
 zoneContext.active={};zoneContext.completed=function() return true end
 assert(#G.ZoneStarts(2548,zoneContext)==0)
+
+for _,start in ipairs({{'Alliance','Human',1429},{'Alliance','Dwarf',1426},{'Alliance','NightElf',1438},
+ {'Alliance','Gnome',1426},{'Horde','Tauren',1412},{'Horde','Scourge',1420},{'Horde','Troll',1411},
+ {'Horde','Orc',1411},{'Alliance','Skyborne',2521},{'Horde','Skyborne',2521}}) do
+ assert(G.Route(1,start[1],start[2])[1][1]==start[3])
+ for level=1,60 do
+  local seen={}
+  for _,ch in ipairs(G.Route(level,start[1],start[2])) do
+   assert(not seen[ch[1]] and ch[2]<=level and ch[3]>=level and (ch[4]=='B' or ch[4]==start[1]:sub(1,1)))
+   seen[ch[1]]=true
+  end
+  assert(next(seen),'A route exists for every race and level')
+ end
+end
+
+local hyjal=G.Chapter(58,2482,'Alliance','Human')
+local flags={}
+local routeContext={level=58,map=2482,x=.54,y=.84,side='Alliance',bit=1,mode='solo',
+ active={},pickups={},skip={},catalogReady=true,completed=function(id) return flags[id]==true end}
+local function findStep(ch,ctx,id)
+ for _,s in ipairs(G.Build(ch,ctx)) do if s.id==id then return s end end
+end
+routeContext.pickups={{quest={id=91770,title='Bark Bite'},target={map=2482,x=.54,y=.844}}}
+assert(findStep(hyjal,routeContext,91754) and not findStep(hyjal,routeContext,91770))
+routeContext.skip[91754]=true;flags[91755]=true
+assert(not findStep(hyjal,routeContext,91770),'Skipping a prerequisite does not unlock the follow-up')
+flags[91754]=true
+assert(findStep(hyjal,routeContext,91770),'Off-route completion unlocks the follow-up')
+routeContext.side='Horde';assert(not findStep(hyjal,routeContext,92015))
+routeContext.side='Alliance'
+local quest={id=999771,title='Three objectives',zone='Mount Hyjal',level=58,
+ objectives={'Distant goal','Nearby goal','Completed goal'},
+ objectiveStates={{known=true},{known=true},{known=true,done=true}}}
+routeContext.active={quest}
+routeContext.targets=function()
+ return {{map=2482,x=.90,y=.9,objectiveIndex=1},{map=2482,x=.55,y=.84,objectiveIndex=2},
+  {map=2482,x=.54,y=.84,objectiveIndex=3}}
+end
+local step=findStep(hyjal,routeContext,999771)
+assert(step.detail=='Nearby goal' and step.target.objectiveIndex==2)
+quest.objectiveStates[2].done=true
+assert(findStep(hyjal,routeContext,999771).target.objectiveIndex==1)
+quest.groupSize=3
+assert(not findStep(hyjal,routeContext,999771))
+routeContext.mode='speed';assert(not findStep(hyjal,routeContext,999771))
+routeContext.mode='assisted';assert(findStep(hyjal,routeContext,999771).difficulty=='group')
+quest.complete=true;routeContext.mode='solo'
+assert(findStep(hyjal,routeContext,999771).target==nil,'The previous objective cannot become the turn-in arrow')
+routeContext.targets=function() return {{map=2482,x=.53,y=.84,kind='turn-in'}} end
+assert(findStep(hyjal,routeContext,999771).target.kind=='turn-in')
+quest.zone='Unknown';routeContext.includeLocal=true
+assert(findStep(hyjal,routeContext,999771),'Recover a local turn-in even if the quest log lacks a zone')
+routeContext.active={};routeContext.includeLocal=false;routeContext.catalogReady=false
+local silithus=G.Chapter(59,1451,'Alliance','Human')
+routeContext.level=59
+assert(not findStep(silithus,routeContext,8283),'Solo excludes the elite Deathclasp')
+routeContext.mode='assisted';assert(findStep(silithus,routeContext,8283))
+assert(G.Route(13,'Alliance','Dwarf')[1][1]==1432 and G.Route(13,'Alliance','NightElf')[1][1]==1439)
+assert(G.Route(13,'Horde','Scourge')[1][1]==1421)
+
+-- Drive the visible guide through the same quest events that fire in game.
+local live,turnedIn={},false
+ForeverCompanionQuestPlanner.GetLive=function() return live end
+C_QuestLog.IsQuestFlaggedCompleted=function(id) return turnedIn and id==94613 end
+ForeverCompanionDB.walkthrough.skip={};ForeverCompanionDB.walkthrough.manualFocus=94613
+navFails=false
+routeEvent(nil,'QUEST_LOG_UPDATE')
+assert(active and active.label=='My Kingdom for a Horse' and not active.questID)
+live[1]={id=94613,title='My Kingdom for a Horse',zone='Riverglades'}
+routeEvent(nil,'QUEST_ACCEPTED')
+assert(G.steps[1].action=='Objective' and active.questID==94613)
+live[1].complete=true
+routeEvent(nil,'QUEST_LOG_UPDATE')
+assert(G.steps[1].action=='Turn in' and active.questID==94613)
+live={};turnedIn=true
+routeEvent(nil,'QUEST_TURNED_IN')
+assert(G.steps[1].id~=94613 and active and active.label==G.steps[1].title)
+print('PASS: race handoffs, multi-prerequisite resume, objective/arrow agreement, cross-zone recovery and route modes')
