@@ -182,6 +182,16 @@ for _,o in ipairs(objects) do
 end
 assert(wolf and pet and attack,'pet labels remain distinct from unconfirmed player attacks')
 assert(wolf.spellName=='Attack (Wolf)' and pet.spellName=='Pet Attack','hover preserves pet identity')
+local function findButton(label)
+ local found
+ for _,o in ipairs(objects) do if o.kind=='Button' and o.text==label then found=o end end
+ return found
+end
+wolf.OnMouseUp(wolf,'LeftButton')
+assert(findButton('Damage reported under Wolf: 50'))
+assert(findButton('Share of damage under this name: 100.0%'))
+assert(findButton('Share of source damage: N/A'),'secret owner damage must never enter percentage math')
+assert(findButton('Attack outcomes unavailable from Blizzard'))
 local fixture={{spellID=1,totalAmount=15,creatureName='Wolf'},{spellID=2,totalAmount=50},{spellID=3,totalAmount=secret,combatSpellDetails={isPet=true}}}
 local filtered=m.FilterSpells(fixture,'wolf','all','amount')
 assert(#filtered==1 and filtered[1]==fixture[1],'pet names participate in spell search')
@@ -277,6 +287,42 @@ for _,o in ipairs(objects) do if o.kind=='Button' and o.text=='8. Test 10' then 
 assert(older,'second page exposes previously unreachable fights')
 history[#history+1]={sessionID=99,name='Newest'}
 older.OnClick();assert(sessionID==10,'a menu entry retains its fight ID after a new fight arrives')
+
+local originalPast=C_DamageMeter.GetCombatSessionFromID
+local savedOwner={name='Owner',sourceGUID='Owner-GUID',totalAmount=100,amountPerSecond=10}
+local savedWolf={spellID=6603,creatureName='Wolf',totalAmount=25}
+C_DamageMeter.GetCombatSessionFromID=function()
+ return {combatSources={savedOwner},totalAmount=200,maxAmount=100}
+end
+C_DamageMeter.GetCombatSessionSourceFromID=function(id,metric,guid)
+ assert(id==10 and metric==Enum.DamageMeterType.DamageDone and guid=='Owner-GUID')
+ return {combatSpells={savedWolf,{spellID=17,creatureName='Wolf',totalAmount=15},{spellID=17,totalAmount=60}}}
+end
+InCombatLockdown=function() return true end
+assert(not m.SavePastDamage())
+InCombatLockdown=function() return false end
+savedOwner.totalAmount=secret
+assert(not m.SavePastDamage(),'an unreadable roster must not overwrite history')
+savedOwner.totalAmount=100
+assert(m.SavePastDamage() and not m.SavePastDamage(),'repeated saves of one native fight are idempotent')
+assert(#ForeverCompanionDB.combatMeter.damageSnapshots==1)
+savedOwner.totalAmount=1;savedWolf.totalAmount=1
+C_DamageMeter.GetCombatSessionFromID=nil
+m.OpenSessions(header.sessionButton)
+findButton('Saved damage fights').OnClick()
+findButton('Test 10').OnClick()
+playerRow.OnMouseDown(playerRow,'LeftButton')
+detail.attacks.OnClick()
+assert(findButton('Share of fight damage: 50.0%'),'use the API session denominator without adding creature totals to owner damage')
+assert(detail.attacks.lines[2]=='Damage: 100','saved snapshot must not retain mutable native data')
+local wolfRow
+for _,o in ipairs(objects) do
+ if type(rawget(o,'spellName'))=='string' and o.spellName:find('(Wolf)',1,true) and o.totalAmount==25 then wolfRow=o end
+end
+assert(wolfRow and wolfRow.attackLines[3]=='Share of source damage: 25.0%')
+assert(wolfRow.attackLines[4]=='Damage reported under Wolf: 40' and wolfRow.attackLines[5]=='Share of damage under this name: 62.5%')
+m.SetSession('Current')
+C_DamageMeter.GetCombatSessionFromID=originalPast
 
 local resetCount=0
 C_DamageMeter.ResetAllCombatSessions=function() resetCount=resetCount+1;raid={} end

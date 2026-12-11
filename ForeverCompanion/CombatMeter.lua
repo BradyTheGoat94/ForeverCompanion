@@ -4,6 +4,9 @@ local M={}
 ForeverCompanionCombatMeter=M
 local frame,rows,heading,notice,modeButton,sessionButton,previousButton,nextButton,dragHandle
 local pastID
+local savedFight
+local savedNativeIDs={}
+local SAVED_FIGHT_LIMIT=10
 local rowOffset,sourceCount=0,0
 local lastSources={}
 local optionsButton
@@ -65,6 +68,28 @@ local function safeNumber(value)
 end
 local function publicString(value)
  return not (issecretvalue and issecretvalue(value)) and type(value)=='string' and value~='' and value or nil
+end
+local function publicTable(value)
+ return not (issecretvalue and issecretvalue(value)) and type(value)=='table' and value or nil
+end
+local function publicPetFlag(spell)
+ local details=publicTable(spell.combatSpellDetails)
+ local flag=details and details.isPet
+ return not (issecretvalue and issecretvalue(flag)) and flag==true
+end
+local function damageView(metric)
+ return metric=='DPS' or metric=='Damage'
+end
+local function damageShare(amount,total)
+ if safeNumber(amount) and safeNumber(total) and amount>=0 and total>0 and amount<=total then
+  return ('%.1f%%'):format(100*amount/total)
+ end
+ return 'N/A'
+end
+local function savedFights()
+ local db=saved()
+ if type(db.damageSnapshots)~='table' then db.damageSnapshots={} end
+ return db.damageSnapshots
 end
 local function availableHistory()
  local api=C_DamageMeter
@@ -182,19 +207,81 @@ function M.SourceKey(source)
  local creature=source.sourceCreatureID
  if safeNumber(creature) and creature>0 then return 'creature:'..tostring(creature) end
 end
+local function sourceBreakdown(source,sessionID,metric,session)
+ if not publicTable(source) or type(C_DamageMeter)~='table' then return end
+ local guid=publicString(source.sourceGUID)
+ local creature=source.sourceCreatureID
+ if not safeNumber(creature) or creature<=0 then creature=nil end
+ local localPlayer=source.isLocalPlayer
+ if not guid and not creature and not (issecretvalue and issecretvalue(localPlayer)) and localPlayer==true then
+  guid=publicString(read(UnitGUID,'player'))
+ end
+ if not guid and not creature then return end
+ if sessionID then
+  return publicTable(read(C_DamageMeter.GetCombatSessionSourceFromID,sessionID,metric,guid,creature))
+ end
+ return publicTable(read(C_DamageMeter.GetCombatSessionSourceFromType,session,metric,guid,creature))
+end
+function M.SavePastDamage()
+ if InCombatLockdown and InCombatLockdown() then return false end
+ local api=C_DamageMeter
+ local damage=Enum and Enum.DamageMeterType and Enum.DamageMeterType.DamageDone
+ local id=sessionIndex==2 and pastID
+ if not api or not id or damage==nil or savedNativeIDs[id] then return false end
+ local history=availableHistory()
+ local entry=history[historyPosition(history,id) or 0]
+ if not entry then return false end
+ local data=publicTable(read(api.GetCombatSessionFromID,id,damage))
+ local sources=data and publicTable(data.combatSources)
+ if not sources then return false end
+ local snapshot={name=fightTitle(entry),combatSources={},breakdowns={}}
+ if safeNumber(entry.duration) then snapshot.durationSeconds=entry.duration end
+ if safeNumber(data.totalAmount) then snapshot.totalAmount=data.totalAmount end
+ for _,source in ipairs(sources) do
+  if not publicTable(source) then return false end
+  local name,amount=publicString(source.name),source.totalAmount
+  if not name or not safeNumber(amount) or amount<0 then return false end
+  local rate=source.amountPerSecond
+  local actor={name=name,totalAmount=amount,classFilename=publicString(source.classFilename)}
+  if safeNumber(rate) then actor.amountPerSecond=rate end
+  local index=#snapshot.combatSources+1
+  snapshot.combatSources[index]=actor
+  snapshot.maxAmount=math.max(snapshot.maxAmount or 0,amount)
+  local breakdown=sourceBreakdown(source,id,damage)
+  local spells=breakdown and publicTable(breakdown.combatSpells)
+  if spells then
+   local copy={}
+   for _,spell in ipairs(spells) do
+    if not publicTable(spell) or not safeNumber(spell.spellID) or not safeNumber(spell.totalAmount)
+     or spell.totalAmount<0 or (issecretvalue and issecretvalue(spell.creatureName)) then
+     copy=nil
+     break
+    end
+    copy[#copy+1]={spellID=spell.spellID,totalAmount=spell.totalAmount,
+     creatureName=publicString(spell.creatureName),spellName=publicString(spell.spellName)}
+    if publicPetFlag(spell) then copy[#copy].combatSpellDetails={isPet=true} end
+   end
+   snapshot.breakdowns[index]=copy
+  end
+ end
+ if #snapshot.combatSources==0 then return false end
+ local archive=savedFights()
+ table.insert(archive,1,snapshot)
+ archive[SAVED_FIGHT_LIMIT+1]=nil
+ savedNativeIDs[id]=true
+ return true
+end
 -- Only public names participate in search/sort; never stringify secret values.
 function M.SpellLabel(spell,index)
  local id=spell.spellID
  if issecretvalue and issecretvalue(id) then id=nil end
- local info=type(id)=='number' and C_Spell and read(C_Spell.GetSpellInfo,id)
+ local info=type(id)=='number' and C_Spell and publicTable(read(C_Spell.GetSpellInfo,id))
  local name=type(info)=='table' and info.name
  if (issecretvalue and issecretvalue(name)) or type(name)~='string' or name=='' then name=spell.spellName end
  if (issecretvalue and issecretvalue(name)) or type(name)~='string' or name=='' then name='Spell '..tostring(type(id)=='number' and id or index or '?') end
  local creature=spell.creatureName
  local named=not (issecretvalue and issecretvalue(creature)) and type(creature)=='string' and creature~=''
- local details=spell.combatSpellDetails
- local flag=not (issecretvalue and issecretvalue(details)) and type(details)=='table' and details.isPet
- local pet=named or (not (issecretvalue and issecretvalue(flag)) and flag==true)
+ local pet=named or publicPetFlag(spell)
  if named then name=name..' ('..creature..')' elseif pet and name=='Attack' then name='Pet Attack' end
  return name,pet,info
 end
@@ -202,7 +289,7 @@ function M.FilterSpells(spells,query,filter,order)
  local result={};query=type(query)=='string' and query:lower() or ''
  local sortable=true
  for index,spell in ipairs(spells or {}) do
-  if type(spell)=='table' then
+  if publicTable(spell) then
    local name,pet=M.SpellLabel(spell,index)
    if (filter~='pets' or pet) and (query=='' or name:lower():find(query,1,true)) then
     result[#result+1]={spell=spell,name=name,index=index}
@@ -554,7 +641,7 @@ local function build()
      if detailPanel and detailPanel.spellSearch then detailPanel.spellSearch:SetText('') end
     end
     selectedRow=sourceIndex
-    selectedSourceKey=selectedRow and rows[i].frame.sourceKey or nil
+    selectedSourceKey=selectedRow and M.SourceKey(lastSources[selectedRow]) or nil
     spellPage=1
     detailOpen=selectedRow~=nil
    end
@@ -629,6 +716,19 @@ local function build()
  dock:SetScript('OnClick',function() M.ResetDetailPosition() end)
  ForeverCompanionInterface.SetHoverHelp(dock,"Dock to meter","Attach this spell breakdown to the combat meter.")
  detailPanel.dockButton=dock
+ local attacks=flatButton(detailPanel)
+ attacks:SetSize(122,24);attacks:SetPoint('TOPLEFT',detailPanel,'TOPLEFT',242,-32)
+ attacks:SetText('Attack details')
+ detailPanel.attacks=attacks
+ local function showAttacks(lines)
+  if not lines then return end
+  local entries={}
+  for _,line in ipairs(lines) do entries[#entries+1]={label=line,enabled=false} end
+  entries[#entries+1]={label='Attack outcomes unavailable from Blizzard',enabled=false}
+  entries[#entries+1]={label='Attempts, crit rates and hit sizes unavailable',enabled=false}
+  ForeverCompanionInterface.Menu(attacks,'ATTACK DETAILS',entries,skin(),320)
+ end
+ attacks:SetScript('OnClick',function() showAttacks(attacks.lines) end)
  local search=ForeverCompanionInterface.EditBox(detailPanel,'Search spells or pets')
  search:SetSize(230,26);search:SetPoint('TOPLEFT',12,-65);search:SetMaxLetters(120)
  search:HookScript('OnTextChanged',function(self) M.SetSpellQuery(self:GetText() or '') end)
@@ -741,6 +841,9 @@ local function build()
   bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
   bar:SetStatusBarColor(unpack(skin().accent));bar:SetMinMaxValues(0,1);bar:SetValue(0)
   row:EnableMouse(true)
+  row:SetScript('OnMouseUp',function(self,button)
+   if button=='LeftButton' then showAttacks(self.attackLines) end
+  end)
   row:SetScript('OnEnter',function(self)
    if not GameTooltip or not self.spellName then return end
    GameTooltip:SetOwner(self,'ANCHOR_RIGHT')
@@ -839,7 +942,7 @@ function M.Refresh()
  if frame.meterFooter then
   frame.meterFooter:SetText(sessions[sessionIndex][1].." Fight  /  "..metrics[metricIndex][1])
  end
- local isPast=sessionIndex==2
+ local isPast=sessionIndex==2 and not savedFight
  previousButton:SetShown(isPast)
  nextButton:SetShown(isPast)
  local history=isPast and availableHistory() or {}
@@ -849,7 +952,7 @@ function M.Refresh()
  previousButton:SetEnabled(not not (historyIndex and historyIndex<#history))
  nextButton:SetEnabled(not not (historyIndex and historyIndex>1))
  if detailPanel then detailPanel:SetShown(detailOpen and selectedRow~=nil) end
- if not M.Available() then
+ if not savedFight and not M.Available() then
   if detailPanel then detailPanel:Hide() end
   selectedRow=nil;selectedSourceKey=nil
   detailOpen=false
@@ -864,21 +967,22 @@ function M.Refresh()
   return
  end
  local data
- if entry then
+ if savedFight then
+  data=savedFight
+ elseif entry then
   data=read(C_DamageMeter.GetCombatSessionFromID,entry.id,types())
  elseif not isPast or not pastID then
   data=read(C_DamageMeter.GetCombatSessionFromType,sessionType(),types())
  end
  if issecretvalue and issecretvalue(data) then data=nil end
  local expired=isPast and pastID and not entry
- local sources=type(data)=="table" and data.combatSources
- if type(sources)~="table" then sources={} end
+ local sources=publicTable(data) and publicTable(data.combatSources) or {}
  lastSources=sources
  emptyTitle:SetShown(#sources==0);emptyBody:SetShown(#sources==0);detailLabel:Hide()
  emptyTitle:SetText(expired and 'Fight no longer available' or (entry and 'No data for this metric' or 'No combat session data'))
  emptyBody:SetText(expired and 'Open Fight to choose another recorded fight.' or
   (entry and 'Try a different metric for this recorded fight.' or 'Enter combat to record a fight, or choose a previous fight from the session menu.'))
- local title=entry and fightTitle(entry)
+ local title=savedFight and ('Saved fight  /  '..savedFight.name) or entry and fightTitle(entry)
  if frame.meterFooter then
   local duration=durationText(type(data)=='table' and data.durationSeconds) or (entry and durationText(entry.duration))
   local suffix=duration and ('  /  '..duration) or ''
@@ -904,7 +1008,7 @@ function M.Refresh()
   local source=i<=rowCount and sources[sourceIndex]
   if type(source)=="table" then
    row.frame:Show()
-   row.frame.sourceIndex=sourceIndex;row.frame.sourceKey=M.SourceKey(source);row.rank:SetText(sourceIndex)
+   row.frame.sourceIndex=sourceIndex;row.rank:SetText(sourceIndex)
    row.selection:SetShown(selectedRow==sourceIndex)
    local guid=source.sourceGUID
    row.frame.sourceGUID=not (issecretvalue and issecretvalue(guid)) and type(guid)=="string" and guid or nil
@@ -1030,28 +1134,16 @@ function M.Refresh()
    detailSummary[1]:SetText(M.DisplayAmount(selected.totalAmount))
    detailSummary[2]:SetText(M.DisplayAmount(selected.amountPerSecond))
    detailSummary[3]:SetText(metrics[metricIndex][1])
-   detailSummary[4]:SetText(sessions[sessionIndex][1])
+   detailSummary[4]:SetText(savedFight and 'Saved fight' or sessions[sessionIndex][1])
   end
-  local safeToInspect=not (InCombatLockdown and InCombatLockdown())
-  local breakdown
-  if safeToInspect and type(selected)=="table" and type(C_DamageMeter)=="table" then
-   local guid=selected.sourceGUID
-   local creatureID=selected.sourceCreatureID
-   if (issecretvalue and issecretvalue(guid)) or type(guid)~='string' or guid=='' then guid=nil end
-   if not safeNumber(creatureID) or creatureID<=0 then creatureID=nil end
-   if not guid and not creatureID and not (issecretvalue and issecretvalue(selected.isLocalPlayer)) and selected.isLocalPlayer==true then
-    local playerGUID=read(UnitGUID,'player')
-    if not (issecretvalue and issecretvalue(playerGUID)) and type(playerGUID)=='string' and playerGUID~='' then guid=playerGUID end
-   end
-   if guid or creatureID then
-    if entry then
-     breakdown=read(C_DamageMeter.GetCombatSessionSourceFromID,entry.id,types(),guid,creatureID)
-    elseif not isPast or not pastID then
-     breakdown=read(C_DamageMeter.GetCombatSessionSourceFromType,sessionType(),types(),guid,creatureID)
-    end
-   end
+  local safeToInspect=savedFight or not (InCombatLockdown and InCombatLockdown())
+  local spells
+  if savedFight then
+   spells=savedFight.breakdowns[selectedRow]
+  elseif safeToInspect and not expired then
+   local breakdown=sourceBreakdown(selected,entry and entry.id,types(),sessionType())
+   spells=breakdown and publicTable(breakdown.combatSpells)
   end
-  local spells=type(breakdown)=="table" and breakdown.combatSpells
   local hasSpells=type(spells)=="table" and #spells>0
   detailEmpty:SetShown(not hasSpells)
   detailEmpty:SetText(safeToInspect and "No spell data for this fight." or "Spell details available after combat.")
@@ -1070,12 +1162,20 @@ function M.Refresh()
   -- native API sorts spell entries by damage. Never inspect secret amounts.
   local spellMaximum=0
   local spellTotal=0
+  local creatureTotals={}
+  local allCreatureNamesPublic=true
   local allSpellAmountsSafe=type(spells)=="table" and #spells>0
   if type(spells)=="table" then
    for _,entry in ipairs(spells) do
-    if type(entry)=="table" and safeNumber(entry.totalAmount) and entry.totalAmount>=0 then
+    if publicTable(entry) and safeNumber(entry.totalAmount) and entry.totalAmount>=0 then
      spellTotal=spellTotal+entry.totalAmount
      if entry.totalAmount>spellMaximum then spellMaximum=entry.totalAmount end
+     if issecretvalue and issecretvalue(entry.creatureName) then
+      allCreatureNamesPublic=false
+     else
+      local creature=publicString(entry.creatureName)
+      if creature then creatureTotals[creature]=(creatureTotals[creature] or 0)+entry.totalAmount end
+     end
     else
      allSpellAmountsSafe=false
     end
@@ -1084,6 +1184,17 @@ function M.Refresh()
    allSpellAmountsSafe=false
   end
   local nativeCount=type(spells)=='table' and #spells or 0
+  local attacks=detailPanel.attacks
+  local sourceTotal=publicTable(selected) and selected.totalAmount
+  local showAttackDetails=damageView(metric) and safeToInspect
+  attacks.lines=nil
+  attacks:SetShown(damageView(metric))
+  attacks:SetEnabled(not not showAttackDetails)
+  if showAttackDetails then
+   attacks.lines={titleName,
+    'Damage: '..(M.ExactAmount(sourceTotal) or 'N/A'),
+    'Share of fight damage: '..damageShare(sourceTotal,publicTable(data) and data.totalAmount)}
+  end
   spells=M.FilterSpells(type(spells)=='table' and spells or {},spellQuery,saved().spellFilter,saved().spellOrder)
   detailPanel.spellFilter:SetText(saved().spellFilter=='pets' and 'Pets only' or 'All spells')
   if nativeCount>0 then
@@ -1107,6 +1218,7 @@ function M.Refresh()
    else detailSummary[5]:SetText("N/A") end
   end
   for i,item in ipairs(detailRows) do
+   item.frame.attackLines=nil
    local spell=spells[(spellPage-1)*8+i]
    item.frame:SetShown(type(spell)=="table")
    if type(spell)=="table" then
@@ -1123,6 +1235,18 @@ function M.Refresh()
     else item.icon:Hide() end
     item.value:SetText(M.DisplayAmount(spell.totalAmount))
     local amount=spell.totalAmount
+    if showAttackDetails then
+     local lines={spellName,'Damage: '..(M.ExactAmount(amount) or 'N/A'),
+      'Share of source damage: '..damageShare(amount,sourceTotal)}
+     local creature=publicString(spell.creatureName)
+     if creature then
+      local creatureTotal=allSpellAmountsSafe and allCreatureNamesPublic and creatureTotals[creature]
+      lines[#lines+1]='Damage reported under '..creature..': '..(M.ExactAmount(creatureTotal) or 'N/A')
+      lines[#lines+1]='Share of damage under this name: '..damageShare(amount,creatureTotal)
+      lines[#lines+1]='Creature share of source damage: '..damageShare(creatureTotal,sourceTotal)
+     end
+     item.frame.attackLines=lines
+    end
     local maxAmount=spellMaximum
     if safeNumber(amount) and safeNumber(maxAmount) and maxAmount>0 then
      item.bar:SetMinMaxValues(0,maxAmount)
@@ -1139,7 +1263,9 @@ function M.Refresh()
    end
   end
  end
- if isPast then
+ if savedFight then
+  notice:SetText('Saved damage snapshot')
+ elseif isPast then
   local status=historyIndex and ('Fight %d of %d  |  Newest first'):format(historyIndex,#history)
   notice:SetText(status or (expired and 'Fight expired from native history' or 'Latest completed fight'))
  else
@@ -1224,7 +1350,7 @@ function M.SetSession(mode)
  for i,item in ipairs(sessions) do
   if item[1]:lower()==tostring(mode):lower() then
    if type(enums)~="table" or enums[item[2]]==nil then return false end
-   sessionIndex=i;pastID=nil;rowOffset=0;selectedRow=nil;selectedSourceKey=nil;detailOpen=false;saved().session=item[1];M.Refresh()
+   savedFight=nil;sessionIndex=i;pastID=nil;rowOffset=0;selectedRow=nil;selectedSourceKey=nil;detailOpen=false;saved().session=item[1];M.Refresh()
    return true
   end
  end
@@ -1235,6 +1361,7 @@ function M.SetMode(mode)
  for i,item in ipairs(metrics) do
   if item[1]:lower()==tostring(mode):lower() then
    if type(enums)~="table" or enums[item[2]]==nil then return false end
+   if savedFight and not damageView(item[1]) then savedFight=nil end
    metricIndex=i;rowOffset=0;selectedRow=nil;selectedSourceKey=nil;detailOpen=false;saved().metric=item[1];M.Refresh()
    return true
   end
@@ -1260,6 +1387,7 @@ local function selectFight(id)
  local enums=Enum and Enum.DamageMeterSessionType
  if not enums or enums.Expired==nil then return false end
  sessionIndex=2
+ savedFight=nil
  pastID=id
  rowOffset=0
  selectedRow,selectedSourceKey,detailOpen=nil,nil,false
@@ -1291,6 +1419,22 @@ function M.OpenSessions(anchor,page)
  local U=ForeverCompanionInterface
  local entries={}
  local enums=Enum and Enum.DamageMeterSessionType or {}
+ local archive=savedFights()
+ if page=='saved' then
+  for _,fight in ipairs(archive) do
+   local snapshot=fight
+   local duration=durationText(snapshot.durationSeconds)
+   entries[#entries+1]={label=snapshot.name..(duration and ('  |  '..duration) or ''),selected=savedFight==snapshot,action=function()
+    M.SetMode('Damage')
+    savedFight=snapshot
+    sessionIndex=2;pastID=nil;rowOffset=0;selectedRow,selectedSourceKey,detailOpen=nil,nil,false
+    M.Refresh()
+   end}
+  end
+  entries[#entries+1]={label='Back to fight history',action=function() M.OpenSessions(anchor) end}
+  U.Menu(anchor or sessionButton,'SAVED DAMAGE FIGHTS',entries,skin(),320)
+  return
+ end
  for _,item in ipairs({sessions[1],sessions[3]}) do
   local mode=item[1]
   entries[#entries+1]={label=mode..' combat',icon=mode=='Current' and 'Ability_Warrior_Charge' or 'INV_Misc_Book_09',selected=sessions[sessionIndex][1]==mode,enabled=enums[item[2]]~=nil,action=function() M.SetSession(mode) end}
@@ -1320,6 +1464,16 @@ function M.OpenSessions(anchor,page)
    entries[#entries+1]={label='Older fights',icon='INV_Misc_PocketWatch_01',enabled=current<pages,action=function() M.OpenSessions(anchor,current+1) end}
   end
  end
+ if sessionIndex==2 and pastID and not savedFight and historyPosition(history,pastID) then
+  entries[#entries+1]={label='Save selected damage fight',enabled=not savedNativeIDs[pastID] and not (InCombatLockdown and InCombatLockdown()),action=function()
+   local ok=M.SavePastDamage()
+   U.Menu(anchor or sessionButton,'SAVE DAMAGE FIGHT',{
+    {label=ok and 'Damage fight saved' or 'Public fight data unavailable',enabled=false},
+    {label='Back to fight history',action=function() M.OpenSessions(anchor,page) end}
+   },skin(),320)
+  end}
+ end
+ if #archive>0 then entries[#entries+1]={label='Saved damage fights',action=function() M.OpenSessions(anchor,'saved') end} end
  U.Menu(anchor or sessionButton,pages and ('FIGHT HISTORY  |  %d / %d'):format(current,pages) or 'FIGHT HISTORY',entries,skin(),320)
 end
 function M.SetTextSize(size)
@@ -1420,7 +1574,7 @@ function M.RequestReset(anchor)
    local current=C_DamageMeter
    if not current or type(current.ResetAllCombatSessions)~='function' then return end
    local ok=pcall(current.ResetAllCombatSessions)
-   if ok then rowOffset=0;pastID=nil;selectedRow=nil;selectedSourceKey=nil;detailOpen=false;M.Refresh()
+   if ok then savedNativeIDs={};rowOffset=0;pastID=nil;selectedRow=nil;selectedSourceKey=nil;detailOpen=false;M.Refresh()
    elseif frame then frame.meterFooter:SetText('Native meter could not reset data') end
   end},
   {label='Cancel',action=function() end}
@@ -1463,7 +1617,10 @@ for _,event in ipairs({"DAMAGE_METER_COMBAT_SESSION_UPDATED","DAMAGE_METER_CURRE
  pcall(events.RegisterEvent,events,event)
 end
 events:SetScript("OnEvent",function(_,event,name)
- if event=="DAMAGE_METER_RESET" then pastID=nil;rowOffset=0;selectedRow,selectedSourceKey,detailOpen=nil,nil,false end
+ if event=="DAMAGE_METER_RESET" then
+  savedNativeIDs={}
+  if not savedFight then pastID=nil;rowOffset=0;selectedRow,selectedSourceKey,detailOpen=nil,nil,false end
+ end
  if event=="ADDON_LOADED" and name=="ForeverCompanion" and saved().visible then M.Show()
  elseif event~="ADDON_LOADED" and frame and frame:IsShown() then
   if ForeverCompanionRefreshQueue then ForeverCompanionRefreshQueue.Schedule('meter-event',function() M.Refresh() end)

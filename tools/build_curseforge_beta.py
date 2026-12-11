@@ -78,7 +78,7 @@ def validate() -> tuple[list[pathlib.Path], dict]:
             continue
         if any(part.startswith(".") or part in FORBIDDEN for part in p.relative_to(ADDON).parts):
             continue
-        if p.suffix.lower() not in ALLOWED:
+        if p.suffix.lower() not in ALLOWED and p != ADDON / "OpenMap-MIT.txt":
             errors.append("Unexpected packaged extension: " + str(p.relative_to(ROOT)))
             continue
         if p.stat().st_size == 0:
